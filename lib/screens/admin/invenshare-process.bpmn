@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+             xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+             xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+             id="Definitions_Invenshare"
+             targetNamespace="http://invenshare.app/bpmn">
+
+  <!-- Messages -->
+  <message id="MSG_BorrowRequest" name="Permintaan Peminjaman"/>
+  <message id="MSG_AdminNotification" name="Notifikasi Admin"/>
+  <message id="MSG_AdminDecision" name="Keputusan Admin"/>
+  <message id="MSG_UserNotification" name="Notifikasi User"/>
+  <message id="MSG_ReturnReminder" name="Pengingat Pengembalian"/>
+  <message id="MSG_ReturnConfirmation" name="Konfirmasi Pengembalian"/>
+
+  <!-- Collaboration -->
+  <collaboration id="Invenshare_Process">
+    <participant id="Participant_Mahasiswa" name="Mahasiswa" processRef="Process_Mahasiswa"/>
+    <participant id="Participant_Firebase" name="Firebase" processRef="Process_Firebase"/>
+    <participant id="Participant_Admin" name="Admin" processRef="Process_Admin"/>
+    
+    <!-- Message Flows -->
+    <messageFlow id="Flow_RequestToFirebase" sourceRef="Task_SendRequest" targetRef="Task_ReceiveRequest" messageRef="MSG_BorrowRequest"/>
+    <messageFlow id="Flow_NotifyAdmin" sourceRef="Task_NotifyAdmin" targetRef="Event_NewRequest" messageRef="MSG_AdminNotification"/>
+    <messageFlow id="Flow_AdminApprove" sourceRef="Task_SendApprove" targetRef="Event_WaitDecision" messageRef="MSG_AdminDecision"/>
+    <messageFlow id="Flow_AdminReject" sourceRef="Task_SendReject" targetRef="Event_WaitDecision" messageRef="MSG_AdminDecision"/>
+    <messageFlow id="Flow_NotifyUserApproved" sourceRef="Task_NotifyApproved" targetRef="Event_WaitResponse" messageRef="MSG_UserNotification"/>
+    <messageFlow id="Flow_NotifyUserRejected" sourceRef="Task_NotifyRejected" targetRef="Event_WaitResponse" messageRef="MSG_UserNotification"/>
+    <messageFlow id="Flow_SendReminder" sourceRef="Task_SendReminder" targetRef="Event_ReceiveReminder" messageRef="MSG_ReturnReminder"/>
+    <messageFlow id="Flow_ReturnConfirm" sourceRef="Task_ConfirmReturn" targetRef="Event_WaitReturnConfirm" messageRef="MSG_ReturnConfirmation"/>
+  </collaboration>
+
+  <!-- Mahasiswa Process -->
+  <process id="Process_Mahasiswa" isExecutable="false">
+    <startEvent id="Start_Mahasiswa" name="Mulai"/>
+    <task id="Task_Login" name="Login/Register"/>
+    <task id="Task_Browse" name="Browse &amp; Cart"/>
+    <task id="Task_Checkout" name="Checkout"/>
+    <sendTask id="Task_SendRequest" name="Kirim Permintaan"/>
+    <intermediateCatchEvent id="Event_WaitResponse" name="Tunggu Keputusan">
+      <messageEventDefinition messageRef="MSG_UserNotification"/>
+    </intermediateCatchEvent>
+    <exclusiveGateway id="Gateway_Decision" name="Keputusan?"/>
+    <task id="Task_PickupItems" name="Ambil Barang"/>
+    <intermediateCatchEvent id="Event_ReceiveReminder" name="Terima Pengingat">
+      <messageEventDefinition messageRef="MSG_ReturnReminder"/>
+    </intermediateCatchEvent>
+    <task id="Task_ReturnItems" name="Kembalikan Barang"/>
+    <endEvent id="End_Success" name="Selesai"/>
+    <endEvent id="End_Rejected" name="Ditolak"/>
+    
+    <!-- Sequence Flows -->
+    <sequenceFlow id="Flow_M1" sourceRef="Start_Mahasiswa" targetRef="Task_Login"/>
+    <sequenceFlow id="Flow_M2" sourceRef="Task_Login" targetRef="Task_Browse"/>
+    <sequenceFlow id="Flow_M3" sourceRef="Task_Browse" targetRef="Task_Checkout"/>
+    <sequenceFlow id="Flow_M4" sourceRef="Task_Checkout" targetRef="Task_SendRequest"/>
+    <sequenceFlow id="Flow_M5" sourceRef="Task_SendRequest" targetRef="Event_WaitResponse"/>
+    <sequenceFlow id="Flow_M6" sourceRef="Event_WaitResponse" targetRef="Gateway_Decision"/>
+    <sequenceFlow id="Flow_M7" name="Disetujui" sourceRef="Gateway_Decision" targetRef="Task_PickupItems"/>
+    <sequenceFlow id="Flow_M8" name="Ditolak" sourceRef="Gateway_Decision" targetRef="End_Rejected"/>
+    <sequenceFlow id="Flow_M9" sourceRef="Task_PickupItems" targetRef="Event_ReceiveReminder"/>
+    <sequenceFlow id="Flow_M10" sourceRef="Event_ReceiveReminder" targetRef="Task_ReturnItems"/>
+    <sequenceFlow id="Flow_M11" sourceRef="Task_ReturnItems" targetRef="End_Success"/>
+  </process>
+
+  <!-- Firebase Process -->
+  <process id="Process_Firebase" isExecutable="false">
+    <startEvent id="Start_Firebase" name="Start"/>
+    <receiveTask id="Task_ReceiveRequest" name="Terima Request"/>
+    <task id="Task_SavePending" name="Simpan (Pending)"/>
+    <sendTask id="Task_NotifyAdmin" name="Notifikasi Admin"/>
+    <intermediateCatchEvent id="Event_WaitDecision" name="Tunggu Keputusan">
+      <messageEventDefinition messageRef="MSG_AdminDecision"/>
+    </intermediateCatchEvent>
+    <exclusiveGateway id="Gateway_AdminDecision" name="Keputusan Admin?"/>
+    <task id="Task_UpdateApproved" name="Update Status &amp; Stok"/>
+    <sendTask id="Task_NotifyApproved" name="Notifikasi Disetujui"/>
+    <intermediateCatchEvent id="Event_Timer" name="H-1">
+      <timerEventDefinition>
+        <timeDuration>PT24H</timeDuration>
+      </timerEventDefinition>
+    </intermediateCatchEvent>
+    <sendTask id="Task_SendReminder" name="Kirim Pengingat"/>
+    <task id="Task_UpdateRejected" name="Update Rejected"/>
+    <sendTask id="Task_NotifyRejected" name="Notifikasi Ditolak"/>
+    <intermediateCatchEvent id="Event_WaitReturnConfirm" name="Tunggu Konfirmasi">
+      <messageEventDefinition messageRef="MSG_ReturnConfirmation"/>
+    </intermediateCatchEvent>
+    <task id="Task_CloseTransaction" name="Tutup Transaksi"/>
+    <endEvent id="End_Firebase" name="End"/>
+    
+    <!-- Sequence Flows -->
+    <sequenceFlow id="Flow_F1" sourceRef="Start_Firebase" targetRef="Task_ReceiveRequest"/>
+    <sequenceFlow id="Flow_F2" sourceRef="Task_ReceiveRequest" targetRef="Task_SavePending"/>
+    <sequenceFlow id="Flow_F3" sourceRef="Task_SavePending" targetRef="Task_NotifyAdmin"/>
+    <sequenceFlow id="Flow_F4" sourceRef="Task_NotifyAdmin" targetRef="Event_WaitDecision"/>
+    <sequenceFlow id="Flow_F5" sourceRef="Event_WaitDecision" targetRef="Gateway_AdminDecision"/>
+    <sequenceFlow id="Flow_F6" name="Setuju" sourceRef="Gateway_AdminDecision" targetRef="Task_UpdateApproved"/>
+    <sequenceFlow id="Flow_F7" name="Tolak" sourceRef="Gateway_AdminDecision" targetRef="Task_UpdateRejected"/>
+    <sequenceFlow id="Flow_F8" sourceRef="Task_UpdateApproved" targetRef="Task_NotifyApproved"/>
+    <sequenceFlow id="Flow_F9" sourceRef="Task_NotifyApproved" targetRef="Event_Timer"/>
+    <sequenceFlow id="Flow_F10" sourceRef="Event_Timer" targetRef="Task_SendReminder"/>
+    <sequenceFlow id="Flow_F11" sourceRef="Task_UpdateRejected" targetRef="Task_NotifyRejected"/>
+    <sequenceFlow id="Flow_F12" sourceRef="Task_SendReminder" targetRef="Event_WaitReturnConfirm"/>
+    <sequenceFlow id="Flow_F13" sourceRef="Task_NotifyRejected" targetRef="End_Firebase"/>
+    <sequenceFlow id="Flow_F14" sourceRef="Event_WaitReturnConfirm" targetRef="Task_CloseTransaction"/>
+    <sequenceFlow id="Flow_F15" sourceRef="Task_CloseTransaction" targetRef="End_Firebase"/>
+  </process>
+
+  <!-- Admin Process -->
+  <process id="Process_Admin" isExecutable="false">
+    <startEvent id="Start_Admin" name="Start"/>
+    <intermediateCatchEvent id="Event_NewRequest" name="Request Baru">
+      <messageEventDefinition messageRef="MSG_AdminNotification"/>
+    </intermediateCatchEvent>
+    <task id="Task_Review" name="Review Request"/>
+    <exclusiveGateway id="Gateway_Review" name="Setujui?"/>
+    <sendTask id="Task_SendApprove" name="Kirim Setuju"/>
+    <sendTask id="Task_SendReject" name="Kirim Tolak"/>
+    <task id="Task_ReceiveReturn" name="Terima Barang"/>
+    <task id="Task_VerifyReturn" name="Verifikasi &amp; Update"/>
+    <sendTask id="Task_ConfirmReturn" name="Konfirmasi Selesai"/>
+    <endEvent id="End_Admin" name="End"/>
+    
+    <!-- Sequence Flows -->
+    <sequenceFlow id="Flow_A1" sourceRef="Start_Admin" targetRef="Event_NewRequest"/>
+    <sequenceFlow id="Flow_A2" sourceRef="Event_NewRequest" targetRef="Task_Review"/>
+    <sequenceFlow id="Flow_A3" sourceRef="Task_Review" targetRef="Gateway_Review"/>
+    <sequenceFlow id="Flow_A4" name="Ya" sourceRef="Gateway_Review" targetRef="Task_SendApprove"/>
+    <sequenceFlow id="Flow_A5" name="Tidak" sourceRef="Gateway_Review" targetRef="Task_SendReject"/>
+    <sequenceFlow id="Flow_A6" sourceRef="Task_SendApprove" targetRef="Task_ReceiveReturn"/>
+    <sequenceFlow id="Flow_A7" sourceRef="Task_SendReject" targetRef="End_Admin"/>
+    <sequenceFlow id="Flow_A8" sourceRef="Task_ReceiveReturn" targetRef="Task_VerifyReturn"/>
+    <sequenceFlow id="Flow_A9" sourceRef="Task_VerifyReturn" targetRef="Task_ConfirmReturn"/>
+    <sequenceFlow id="Flow_A10" sourceRef="Task_ConfirmReturn" targetRef="End_Admin"/>
+  </process>
+
+  <!-- BPMN Diagram -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Invenshare_Process">
+      <!-- Pool shapes -->
+      <bpmndi:BPMNShape id="Participant_Mahasiswa_di" bpmnElement="Participant_Mahasiswa" isHorizontal="true">
+        <dc:Bounds x="160" y="80" width="1500" height="200"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Firebase_di" bpmnElement="Participant_Firebase" isHorizontal="true">
+        <dc:Bounds x="160" y="300" width="1500" height="200"/>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_Admin_di" bpmnElement="Participant_Admin" isHorizontal="true">
+        <dc:Bounds x="160" y="520" width="1500" height="200"/>
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+</definitions>
